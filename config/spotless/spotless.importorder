@@ -1,0 +1,11 @@
+# Organize import order (higher = earlier)
+9=hk.photobook
+8=
+7=hk
+6=com
+5=org
+4=org.slf4j
+3=org.springframework
+2=lombok
+1=jakarta
+0=java

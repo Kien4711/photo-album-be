@@ -1,0 +1,131 @@
+name: photobook
+
+services:
+  app-photobook:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: app-photobook
+    depends_on:
+      mysql-photobook:
+        condition: service_healthy
+      redis-photobook:
+        condition: service_healthy
+      minio-photobook:
+        condition: service_started
+      vault-photobook:
+        condition: service_started
+    environment:
+      VAULT_ROLE_ID: ${VAULT_ROLE_ID:-}
+      VAULT_SECRET_ID: ${VAULT_SECRET_ID:-}
+      SPRING_PROFILES_ACTIVE: docker
+    ports:
+      - "8080:8080"
+    networks:
+      - photobook
+
+  redis-photobook:
+    image: bitnami/redis:latest
+    container_name: redis-photobook
+    ports:
+      - "6379:6379"
+    environment:
+      REDIS_PASSWORD: password
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a $${REDIS_PASSWORD} ping | grep -q PONG"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - photobook
+    volumes:
+      - redis-photobook-data:/data
+
+  mysql-photobook:
+    image: mysql:8
+    container_name: mysql-photobook
+    # Host 3307: tránh xung đột khi máy đã chạy MySQL khác trên 3306
+    ports:
+      - "3307:3306"
+    environment:
+      MYSQL_ROOT_PASSWORD: password
+      MYSQL_DATABASE: photobook
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uroot", "-ppassword"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - photobook
+    volumes:
+      - mysql-photobook-data:/var/lib/mysql
+
+  minio-photobook:
+    image: minio/minio:latest
+    container_name: minio-photobook
+    ports:
+      - "9001:9000"
+      - "9002:9002"
+    environment:
+      MINIO_ROOT_USER: aws_access_key_id
+      MINIO_ROOT_PASSWORD: aws_secret_access_key
+      MINIO_REGION: us-east-1
+    networks:
+      - photobook
+    volumes:
+      - minio-photobook-data:/data
+    command: server /data --console-address ":9002"
+
+  smtp4dev-photobook:
+    image: rnwood/smtp4dev:v3.1
+    container_name: smtp4dev-photobook
+    ports:
+      - "3001:80"
+      - "25:25"
+    volumes:
+      - smtp4dev-photobook-data:/smtp4dev
+    environment:
+      APP_BASEURL: http://localhost:3001
+    networks:
+      - photobook
+
+  mailpit-photobook:
+    image: axllent/mailpit:latest
+    container_name: mailpit-photobook
+    ports:
+      - "8025:8025"
+      - "1025:1025"
+    environment:
+      MP_MAX_MESSAGES: 5000
+      MP_SMTP_AUTH_ACCEPT_ANY: 1
+      MP_SMTP_AUTH_ALLOW_INSECURE: 1
+    networks:
+      - photobook
+    volumes:
+      - mailpit-photobook-data:/data
+
+  vault-photobook:
+    image: hashicorp/vault:latest
+    container_name: vault-photobook
+    ports:
+      - "8200:8200"
+    environment:
+      VAULT_DEV_ROOT_TOKEN_ID: root
+      VAULT_DEV_LISTEN_ADDRESS: 0.0.0.0:8200
+      VAULT_ADDR: http://127.0.0.1:8200
+    cap_add:
+      - IPC_LOCK
+    command: server -dev
+    networks:
+      - photobook
+
+volumes:
+  redis-photobook-data:
+  mysql-photobook-data:
+  minio-photobook-data:
+  smtp4dev-photobook-data:
+  mailpit-photobook-data:
+
+networks:
+  photobook:
+    driver: bridge

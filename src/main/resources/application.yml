@@ -1,0 +1,10 @@
+spring:
+  application:
+    name: photobook_be
+  profiles:
+    active: local
+  jackson:
+    property-naming-strategy: SNAKE_CASE
+
+photobook:
+  allowed-origins: http://localhost:3000,http://localhost:5173,http://127.0.0.1:3000
